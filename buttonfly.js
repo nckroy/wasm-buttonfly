@@ -493,7 +493,7 @@
   function about() {
     note('About buttonfly',
       'Flying 3D button menus, after the buttonfly demo that shipped on Silicon Graphics workstations. ' +
-      'An unofficial tribute: the emblem, models, textures and demos here are original.\n\n' +
+      'An unofficial tribute, not affiliated with SGI. The emblem is modelled on SGI\'s cube logo, a trademark of its owner; the other models, textures and demos are original.\n\n' +
       'Pick a button and it flips over and flies forward until it fills the screen; its sub-buttons, or a demo, are behind it. ' +
       'Click the background, right-click or press Esc to fly back.\n\n' +
       'The menu tree, layout, picking, animation, demo physics, models and texture maps run in Rust compiled to WebAssembly; WebGL 2 draws them.',
