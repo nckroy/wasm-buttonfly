@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>buttonfly</title>
+<meta name="claude:search" content="A WebAssembly take on buttonfly, the flying 3D button menu from SGI IRIX workstations. Bevelled, lit buttons sit in a grid on a deep blue field; clicking one flips it over and flies it forward to fill the screen, and its sub-buttons or a demo are behind it. A demos menu holds a rotatable three-ring emblem, a teapot with selectable texture maps, mirror-chrome reflections, a jet flying over fractal terrain, a water ripple pool and bouncing balls. Click the background, right-click or press Esc to fly back."> 
+<style>
+:root{color-scheme:light dark;--panel:#c4c8d1;--hi:#f1f3f7;--lo:#5d6372;--ink:#15171c;--title:#46506a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#192054}
+body{font:16px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#fade{position:fixed;inset:0;pointer-events:none}
+#texbar{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);z-index:3}
+#texbtns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px}
+#texbtns span{font-size:13px;font-weight:700;color:#30343d;margin:0 2px 0 8px}
+#texbtns .btn{min-height:36px;padding:0 10px;font-size:14px}
+.btn[aria-pressed=true]{background:linear-gradient(#56607d,#3d4661);color:#fff;box-shadow:inset 1px 1px #2a3045}
+@media(max-width:600px){#texbar{bottom:64px}#texbtns span{flex-basis:100%;margin:2px 0 0}}
+#top{position:fixed;inset:0 0 auto 0;display:flex;align-items:center;gap:12px;padding:12px 16px;pointer-events:none}
+#crumbs{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;color:#fff;text-shadow:0 1px 3px #0009;font-size:17px;font-weight:700}
+#crumbs button{all:unset;cursor:pointer;pointer-events:auto;padding:6px 4px;border-radius:3px}
+#crumbs button:hover,#crumbs button:focus-visible{text-decoration:underline}
+#crumbs button:focus-visible{outline:2px solid #fff}
+#crumbs span{opacity:.65;font-weight:400}
+#crumbs b{padding:6px 4px}
+.btn{pointer-events:auto;font:inherit;font-size:15px;min-height:44px;padding:0 16px;color:var(--ink);cursor:pointer;
+ background:linear-gradient(#dfe2e8,#b3b8c3);border:1px solid var(--lo);border-radius:2px;box-shadow:inset 1px 1px var(--hi),inset -1px -1px #8a90a0}
+.btn:active{background:linear-gradient(#a9aebb,#cdd1d9);box-shadow:inset 1px 1px #8a90a0}
+.btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.btn:disabled{color:#6d7280;cursor:default}
+#hint{position:fixed;left:16px;bottom:12px;right:16px;color:#fff;opacity:.72;font-size:14px;text-shadow:0 1px 3px #000a;pointer-events:none;transition:opacity 1s}
+#hint.gone{opacity:0}
+.panel{background:var(--panel);border:1px solid var(--lo);box-shadow:inset 1px 1px var(--hi),inset -1px -1px #8a90a0,0 10px 30px #0007}
+.panel h2{margin:0;padding:7px 12px;font-size:14px;font-weight:700;color:#fff;background:var(--title);letter-spacing:.01em}
+#pop{position:fixed;min-width:190px;padding-bottom:4px;z-index:5}
+#pop button{all:unset;display:block;width:100%;padding:10px 16px;font-size:15px;cursor:pointer;box-sizing:border-box}
+#pop button:hover,#pop button:focus-visible{background:#56607d;color:#fff}
+#pop button:disabled{color:#7c8190;background:none;cursor:default}
+#pop hr{border:0;border-top:1px solid #8a90a0;border-bottom:1px solid var(--hi);margin:4px 0}
+.veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#0004;z-index:6}
+.dlg{width:min(460px,100%)}
+.dlg .body{padding:18px 18px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dlg .body a{color:#1c2f8a;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding:12px 18px 16px}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+#ed{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);display:flex;flex-direction:column;z-index:4}
+#ed .bar{display:flex;align-items:center;gap:8px;padding:8px 12px;flex-wrap:wrap}
+#ed textarea{flex:1;margin:0 12px;resize:none;font:15px/1.5 Menlo,Consolas,"Courier New",monospace;padding:10px;border:1px solid var(--lo);background:#f5f6f8;color:#15171c;box-shadow:inset 1px 1px #8a90a0;tab-size:2}
+#ed textarea:focus-visible{outline:2px solid #2d4bd6}
+#ed .err{min-height:1.5em;margin:6px 12px 0;color:#9b1020;font-size:14px;font-weight:700}
+#ed .help{margin:4px 12px 0;font-size:13px;color:#30343d}
+#ed code{font-family:Menlo,Consolas,monospace;font-size:13px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#nogl{position:fixed;inset:0;display:grid;place-items:center;color:#fff;padding:24px;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="buttonfly menu. Use the arrow keys to choose a button, Enter to open it, Escape to go back."></canvas>
+<div id="fade" hidden></div>
+
+<div id="top">
+  <nav id="crumbs" aria-label="Menu path"><b>buttonfly</b></nav>
+  <button class="btn" id="back" disabled>Back</button>
+  <button class="btn" id="menu" aria-haspopup="menu">Menu</button>
+</div>
+<div id="hint">Click a button to fly into it. Click the background, right-click or press Esc to fly back out. Arrow keys and Enter work too.</div>
+<div id="texbar" class="panel" hidden>
+  <h2>Texture map <span style="font-weight:400;opacity:.8">(T cycles)</span></h2>
+  <div id="texbtns" role="group" aria-label="Texture map"></div>
+</div>
+<div id="live" class="sr" aria-live="polite"></div>
+<div id="nogl" hidden><p>This needs WebGL 2 and WebAssembly, which this browser didn't provide.</p></div>
+
+<div id="pop" class="panel" role="menu" hidden>
+  <h2>buttonfly</h2>
+  <button role="menuitem" data-do="back">Back</button>
+  <button role="menuitem" data-do="top">Top</button>
+  <hr>
+  <button role="menuitem" data-do="edit">Edit menu…</button>
+  <button role="menuitem" data-do="about">About buttonfly</button>
+</div>
+
+<div id="note" class="veil" hidden>
+  <div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="note-t">
+    <h2 id="note-t"></h2>
+    <div class="body" id="note-b"></div>
+    <div class="row" id="note-r"></div>
+  </div>
+</div>
+
+<div id="ed" class="panel" hidden>
+  <h2>Edit menu</h2>
+  <div class="bar">
+    <button class="btn" id="ed-apply">Apply</button>
+    <button class="btn" id="ed-reset">Restore default</button>
+    <label class="btn" style="display:inline-flex;align-items:center">Open file…<input id="ed-file" type="file" accept=".txt,.menu,.buttonfly,text/plain" class="sr"></label>
+    <button class="btn" id="ed-close">Close</button>
+  </div>
+  <p class="help">A button is <code>"Label" action</code>; follow it with <code>{ … }</code> for sub-buttons. Actions: <code>url https://…</code>, <code>msg text</code>, <code>demo name</code> (emblem, teapot, reflections, flight, ripple, bounce), <code>edit</code>, <code>about</code>, <code>back</code>, <code>top</code>. Set colours with <code>color r g b</code> and <code>background r g b</code>. <code>\n</code> breaks a label.</p>
+  <div class="err" id="ed-err" role="status"></div>
+  <textarea id="menu-src" spellcheck="false" aria-label="Menu file"></textarea>
+  <div style="height:12px"></div>
+</div>
+
+<script type="text/plain" id="default-menu"># buttonfly menu
+# A button is a quoted label, then an optional action.
+# Put { ... } after a button to give it sub-buttons.
+
+background 0.10 0.13 0.32
+
+"Demos" {
+  "Emblem"        demo emblem
+  "Teapot"        demo teapot
+  "Reflections"   demo reflections
+  "Flight"        demo flight
+  "Ripple"        demo ripple
+  "Bounce"        demo bounce
+}
+
+"Graphics\nHistory" {
+  "Silicon\nGraphics"  url https://en.wikipedia.org/wiki/Silicon_Graphics
+  "IRIX"               url https://en.wikipedia.org/wiki/IRIX
+  "IRIS GL"            url https://en.wikipedia.org/wiki/IRIS_GL
+  "OpenGL"             url https://en.wikipedia.org/wiki/OpenGL
+  "Indigo\nMagic"      url https://en.wikipedia.org/wiki/Indigo_Magic_Desktop
+}
+
+"Web\nAssembly" {
+  "webassembly\n.org"  url https://webassembly.org/
+  "MDN\nGuide"         url https://developer.mozilla.org/en-US/docs/WebAssembly
+  "Rust to\nWasm"      url https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html
+  "WebGL 2"            url https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext
+}
+
+"Colors" {
+  "Warm" {
+    color 0.80 0.18 0.18
+    "Red"     msg A warm, saturated red.
+    color 0.92 0.50 0.12
+    "Orange"  msg Orange, like a sunset over Mountain View.
+    color 0.92 0.80 0.22
+    "Yellow"  msg Yellow buttons get dark labels so they stay readable.
+  }
+  "Cool" {
+    color 0.15 0.50 0.80
+    "Blue"    msg A clear, cool blue.
+    color 0.14 0.62 0.58
+    "Teal"    msg Teal sits between blue and green.
+    color 0.40 0.30 0.78
+    "Indigo"  msg Indigo, a classic workstation colour.
+  }
+  "Neutral" {
+    color 0.72 0.73 0.76
+    "Silver"  msg Silver grey.
+    color 0.36 0.38 0.44
+    "Slate"   msg Slate grey.
+  }
+}
+
+"Spectrum" {
+  color 0.86 0.16 0.16
+  "0°"   msg Hue 0°
+  color 0.88 0.47 0.14
+  "30°"  msg Hue 30°
+  color 0.88 0.78 0.16
+  "60°"  msg Hue 60°
+  color 0.56 0.80 0.18
+  "90°"  msg Hue 90°
+  color 0.20 0.70 0.24
+  "120°" msg Hue 120°
+  color 0.16 0.70 0.52
+  "150°" msg Hue 150°
+  color 0.16 0.66 0.78
+  "180°" msg Hue 180°
+  color 0.16 0.44 0.80
+  "210°" msg Hue 210°
+  color 0.24 0.26 0.82
+  "240°" msg Hue 240°
+  color 0.48 0.22 0.80
+  "270°" msg Hue 270°
+  color 0.74 0.20 0.74
+  "300°" msg Hue 300°
+  color 0.84 0.18 0.46
+  "330°" msg Hue 330°
+}
+
+"Deeper" {
+  "Down" {
+    "Further" {
+      "The\nBottom"  msg You made it to the bottom.\nRight-click, press Esc or use Back to climb out.
+    }
+  }
+}
+
+"Edit\nMenu"  edit
+"About"       about
+</script>
+
+<script src="buttonfly.js"></script>
+</body>
+</html>
