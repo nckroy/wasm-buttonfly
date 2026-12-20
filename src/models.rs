@@ -4,48 +4,52 @@ use crate::math::*;
 use crate::scene::*;
 use std::f32::consts::PI;
 
-/// POV-Ray `rotate <x, y, z>`: about X, then Y, then Z, by degrees.
-fn pov_rotate(p: V3, deg: V3) -> V3 {
-    let [mut x, mut y, mut z] = p;
-    let (s, c) = deg[0].to_radians().sin_cos();
-    (y, z) = (y * c - z * s, y * s + z * c);
-    let (s, c) = deg[1].to_radians().sin_cos();
-    (x, z) = (x * c + z * s, -x * s + z * c);
-    let (s, c) = deg[2].to_radians().sin_cos();
-    (x, y) = (x * c - y * s, x * s + y * c);
-    [x, y, z]
+pub const EMBLEM_TUBE: f32 = 0.13;
+/// Where each unit's open end sits in its own frame; the next unit starts there.
+const EMBLEM_TIP: V3 = [-0.3, -1.0, 0.0];
+
+/// Inverse of the supplied shader's per-unit step
+/// `p = (p - tip).zxy; p.z = -p.z`, taking unit k+1's frame back to unit k's.
+fn emblem_step_back(q: V3) -> V3 {
+    v_add([q[1], -q[2], q[0]], EMBLEM_TIP)
 }
 
-pub const EMBLEM_TUBE: f32 = 0.13;
-const EMBLEM_GAP: f32 = 0.70;
-
-/// The emblem's tube centre-lines, ported from the supplied POV-Ray model:
-/// six copies of a three-segment unit (a full edge along X, a full edge
-/// along Y, then 70% of an edge back along X, which leaves the gap). Each
-/// copy is translated to the cube centre, mirrored in z by (-1)^i and
-/// rotated by the file's rotations. POV-Ray is left-handed, so z is flipped
-/// at the end to keep the same handedness in WebGL.
+/// The emblem's tube centre-lines, ported from the supplied shader's `s()`:
+/// six copies of `side()` (a full edge along -x, a full edge along -y, then
+/// 0.7 back along +x), chained end to end. Each copy starts at the previous
+/// one's open end, in a frame swizzled zxy and flipped in z; the sixth ends
+/// where the first began, so the ribbon is closed. Centred on the origin.
 pub fn emblem_paths() -> Vec<[V3; 4]> {
-    let unit: [V3; 4] = [[0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [-1.0, -1.0, 0.0], [-1.0 + EMBLEM_GAP, -1.0, 0.0]];
-    (0..6)
-        .map(|i| {
-            unit.map(|p| {
-                let mut p = v_add(p, [0.5, 0.5, 0.5]);
-                p[2] *= if i % 2 == 0 { 1.0 } else { -1.0 };
-                match i % 3 {
-                    1 => p = pov_rotate(p, [-90.0, 0.0, -90.0]),
-                    2 => p = pov_rotate(p, [90.0, 90.0, 0.0]),
-                    _ => {}
+    let unit: [V3; 4] = [[0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [-1.0, -1.0, 0.0], EMBLEM_TIP];
+    let mut paths: Vec<[V3; 4]> = (0..6)
+        .map(|k| {
+            unit.map(|mut p| {
+                for _ in 0..k {
+                    p = emblem_step_back(p);
                 }
-                [p[0], p[1], -p[2]]
+                p
             })
         })
-        .collect()
+        .collect();
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for p in paths.iter().flatten() {
+        for a in 0..3 {
+            lo[a] = lo[a].min(p[a]);
+            hi[a] = hi[a].max(p[a]);
+        }
+    }
+    let centre = v_scale(v_add(lo, hi), 0.5);
+    for path in &mut paths {
+        for p in path.iter_mut() {
+            *p = v_sub(*p, centre);
+        }
+    }
+    paths
 }
 
-/// The emblem mesh: a cylinder per segment and a sphere at every vertex and
-/// open tip (the POV model's rounded joints and end caps), centred on the
-/// origin in a unit cube.
+/// The emblem mesh: the shader's three capsules per unit (radius 0.13) as
+/// tubes, with a sphere at each unit's three corners. Every open end meets
+/// the next unit's first sphere, so all joints come out rounded.
 pub fn emblem(color: V3) -> MeshBuf {
     let mut m = MeshBuf::default();
     let r = EMBLEM_TUBE;
@@ -53,7 +57,7 @@ pub fn emblem(color: V3) -> MeshBuf {
         for k in 0..3 {
             sweep(&mut m, &[path[k], path[k + 1]], &|_| r, 1.0, 1.0, 24, false, color);
         }
-        for p in path {
+        for &p in &path[..3] {
             let start = m.count();
             sphere(&mut m, 14, 24, color);
             m.transform(start, &mul(&translation(p), &scaling([r; 3])));
@@ -62,23 +66,40 @@ pub fn emblem(color: V3) -> MeshBuf {
     m
 }
 
-/// Rotation that shows the emblem the way the POV-Ray camera does (looking
-/// down the cube diagonal, y up) from a camera looking along `view_back`
-/// (the unit vector from the object towards the eye).
-pub fn emblem_view(view_back: V3) -> M4 {
-    let basis = |back: V3| {
-        let right = v_norm(v_cross([0.0, 1.0, 0.0], back));
-        let up = v_cross(back, right);
-        [right, up, back]
-    };
-    // POV camera at <4.2, 4.2, 4.2>, which is (1, 1, -1) after the z flip.
-    let pov = basis(v_norm([1.0, 1.0, -1.0]));
-    let mine = basis(v_norm(view_back));
-    // R = mine * pov^T : sends each POV camera axis to the matching axis here.
+/// The supplied shader's camera rotation `cam()` at time `t`, as a matrix:
+/// two turns about y, the inner one taken in x/y-swapped coordinates (so a
+/// turn about x), with a small wobble during the first half of each
+/// 10-second cycle.
+pub fn emblem_cam(t: f32) -> M4 {
+    let ry = |a: f32, v: V3| [a.cos() * v[0] + a.sin() * v[2], v[1], a.cos() * v[2] - a.sin() * v[0]];
+    let sw = |v: V3| [v[1], v[0], v[2]];
+    let c = t.rem_euclid(10.0);
+    let w = smoothstep(1.0, 2.5, c) - smoothstep(5.0, 5.5, c);
+    let a1 = -PI * 0.25 + (t * 5.0).sin() * 0.1 * w;
+    let a2 = PI * 0.19 + (t * 4.0).cos() * 0.1 * w;
+    let cam = |v: V3| ry(a1, sw(ry(a2, sw(v))));
+    let mut m = scaling([1.0; 3]);
+    for (col, e) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].into_iter().enumerate() {
+        let v = cam(e);
+        m[col * 4..col * 4 + 3].copy_from_slice(&v);
+    }
+    m
+}
+
+/// Object rotation that shows the emblem as the shader's camera does at
+/// time `t`, from a camera looking along `view_back` (object towards eye):
+/// R = ours * cam^T, so both views see the same view-space picture.
+pub fn emblem_view(view_back: V3, t: f32) -> M4 {
+    let back = v_norm(view_back);
+    let right = v_norm(v_cross([0.0, 1.0, 0.0], back));
+    let up = v_cross(back, right);
+    let ours = [right, up, back];
+    let cam = emblem_cam(t);
     let mut r = [0.0f32; 16];
     for c in 0..3 {
         for row in 0..3 {
-            r[c * 4 + row] = (0..3).map(|k| mine[k][row] * pov[k][c]).sum();
+            // (cam^T)[k][c] = cam[c][k], stored column-major as cam[c * 4 + k]
+            r[c * 4 + row] = (0..3).map(|k| ours[k][row] * cam[c * 4 + k]).sum();
         }
     }
     r[15] = 1.0;

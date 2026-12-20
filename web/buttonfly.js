@@ -9,7 +9,7 @@
   const STORE = 'buttonfly.menu';
   const DEMOS = ['emblem', 'teapot', 'reflections', 'flight', 'ripple', 'bounce'];
   const HINTS = [
-    'Drag to spin the emblem; it keeps the spin you give it.',
+    'Drag to spin the emblem yourself; it keeps the spin you give it.',
     'Drag to turn the teapot. Pick a texture map below.',
     'Drag to orbit. Chrome mirrors the live scene; the reflection maps are painted environments.',
     'Hold and drag to fly: left and right bank, up and down climb. Arrow keys work too.',

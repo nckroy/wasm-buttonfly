@@ -121,6 +121,8 @@ fn mirror_y(level: f32) -> M4 {
 
 pub struct Emblem {
     spin: Spin,
+    /// Until first dragged, the emblem follows the shader's camera motion.
+    touched: bool,
     sky: usize,
     mesh: usize,
     floor: usize,
@@ -129,13 +131,16 @@ pub struct Emblem {
 }
 
 const EMBLEM_FLOOR: f32 = -1.8;
-const EMBLEM_SCALE: f32 = 1.5;
+const EMBLEM_SCALE: f32 = 1.15;
 const EMBLEM_EYE: V3 = [0.0, 1.0, 5.6];
 const EMBLEM_AT: V3 = [0.0, -0.25, 0.0];
-/// The POV model's material: pigment rgb <0.35, 0.25, 0.75>, metallic,
-/// specular 0.85, roughness 0.05, reflection 0.35 metallic.
-const EMBLEM_COLOR: V3 = [0.35, 0.25, 0.75];
-const STUDIO: i32 = 7;
+/// The supplied shader shades the emblem as a pure mirror of its
+/// environment, scaled by sqrt(0.7) (its sqrt(0.7 * env) output).
+const EMBLEM_COLOR: V3 = [1.0, 1.0, 1.0];
+const EMBLEM_MIRROR: f32 = 0.836;
+/// Environment for the emblem's own mirror finish (a bright sky, like the
+/// shader's cubemap).
+const EMBLEM_ENV: i32 = crate::textures::SKY as i32;
 
 impl Emblem {
     fn new(sc: &mut Scene) -> Emblem {
@@ -150,16 +155,19 @@ impl Emblem {
             line(&mut g, [-15.0, 0.0, k], [15.0, 0.0, k], [0.35, 0.45, 0.95]);
         }
         let grid = sc.add(g);
-        // Start on the classic view down the cube diagonal, then ease into a spin.
-        let rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT));
-        let mut spin = Spin::new(rot, [0.0, 0.4]);
+        let rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT), 0.0);
+        let mut spin = Spin::new(rot, [0.0, 0.0]);
         spin.vel = [0.0, 0.0];
-        Emblem { spin, sky: sky_mesh(sc), mesh, floor, grid, t: 0.0 }
+        Emblem { spin, touched: false, sky: sky_mesh(sc), mesh, floor, grid, t: 0.0 }
     }
 
     fn update(&mut self, dt: f32, aspect: f32, sc: &mut Scene, tex: i32) {
         self.t += dt;
-        self.spin.update(dt);
+        if self.touched {
+            self.spin.update(dt);
+        } else {
+            self.spin.rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT), self.t);
+        }
         let bob = 0.12 * (self.t * 1.3).sin();
         let model = mul(&translation([0.0, bob, 0.0]), &mul(&self.spin.rot, &scaling([EMBLEM_SCALE; 3])));
         sc.camera(EMBLEM_EYE, EMBLEM_AT, Y, 0.72, aspect, 200.0);
@@ -169,8 +177,9 @@ impl Emblem {
             let p = sc.probe([0.0, bob, 0.0]);
             Style::lit([0.97, 0.97, 1.0, 1.0], 1.0, 90.0).chrome(p)
         } else if tex < 0 {
-            // Plain: the model's own metallic finish, reflecting the studio.
-            Style::lit([1.0; 4], 0.85, 20.0).textured(STUDIO, 0.35)
+            // Plain: the shader's own finish, a pure mirror of the environment.
+            let m = EMBLEM_MIRROR;
+            Style::lit([m, m, m, 1.0], 0.0, 1.0).textured(EMBLEM_ENV, 1.0)
         } else {
             Style::lit([1.0; 4], 1.0, 64.0).textured(tex, 0.8)
         };
@@ -762,7 +771,11 @@ impl Demo {
 
     pub fn down(&mut self, p: [f32; 2], sc: &Scene) {
         match self {
-            Demo::Emblem(Emblem { spin, .. }) | Demo::Teapot(Teapot { spin, .. }) => spin.drag = true,
+            Demo::Emblem(d) => {
+                d.touched = true;
+                d.spin.drag = true;
+            }
+            Demo::Teapot(Teapot { spin, .. }) => spin.drag = true,
             Demo::Reflect(d) => d.orbit.drag = true,
             Demo::Flight(d) => d.steer = Some(p),
             Demo::Ripple(d) => {
@@ -827,7 +840,11 @@ impl Demo {
 
     pub fn key(&mut self, k: u32) {
         match self {
-            Demo::Emblem(Emblem { spin, .. }) | Demo::Teapot(Teapot { spin, .. }) => spin.key(k),
+            Demo::Emblem(d) => {
+                d.touched = true;
+                d.spin.key(k);
+            }
+            Demo::Teapot(Teapot { spin, .. }) => spin.key(k),
             Demo::Reflect(d) => match k {
                 0 => d.orbit.vel -= 0.8,
                 1 => d.orbit.vel += 0.8,
