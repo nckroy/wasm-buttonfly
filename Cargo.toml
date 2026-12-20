@@ -3,6 +3,8 @@ name = "buttonfly"
 version = "0.1.0"
 edition = "2021"
 description = "A buttonfly-style flying 3D button menu, in WebAssembly"
+license = "Apache-2.0"
+repository = "https://github.com/nckroy/wasm-buttonfly"
 
 [lib]
 crate-type = ["cdylib"]

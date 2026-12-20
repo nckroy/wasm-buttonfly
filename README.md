@@ -90,3 +90,12 @@ GitHub Pages serves the `gh-pages` branch, which holds the contents of
 ```
 git subtree push --prefix web origin gh-pages
 ```
+
+## License
+
+Copyright 2026 Nicole Roy. Licensed under the Apache License, Version 2.0;
+see [LICENSE](LICENSE).
+
+buttonfly was a demo on Silicon Graphics IRIX workstations; this project is
+an unofficial tribute and is not affiliated with or endorsed by SGI or its
+successors. The emblem, models, textures and demos are original.
