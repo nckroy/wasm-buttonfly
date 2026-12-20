@@ -19,12 +19,12 @@ button flips forward, fills the screen, and the demo fades in. Apart from
 the emblem's geometry, they are original work in the spirit of 1990s
 workstation demos, not copies of SGI's.
 
-- **Emblem** – a tube-cube emblem over a mirror floor. Its geometry,
-  motion and finish are ported from a supplied ray-marching shader: six
+- **Emblem** – a tube-cube emblem over a mirror floor. Its geometry
+  and finish are ported from a supplied ray-marching shader: six
   copies of a three-segment tube unit (radius 0.13, rounded joints), each
   starting where the last one ends, forming one closed ribbon; a pure
-  mirror finish; and the shader's camera sway. Drag to take over and spin
-  it yourself.
+  mirror finish. It rests end-on, looking straight down the cube's
+  diagonal with one set of edges vertical. Drag to spin it yourself.
 - **Teapot** – a procedurally modelled teapot (lathed body and lid, swept
   spout and handle; not Newell's original patch data). Drag to turn.
 - **Reflections** – chrome sphere, torus and teapot over a mirror floor.

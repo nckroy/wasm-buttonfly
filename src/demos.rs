@@ -121,13 +121,10 @@ fn mirror_y(level: f32) -> M4 {
 
 pub struct Emblem {
     spin: Spin,
-    /// Until first dragged, the emblem follows the shader's camera motion.
-    touched: bool,
     sky: usize,
     mesh: usize,
     floor: usize,
     grid: usize,
-    t: f32,
 }
 
 const EMBLEM_FLOOR: f32 = -1.8;
@@ -155,26 +152,19 @@ impl Emblem {
             line(&mut g, [-15.0, 0.0, k], [15.0, 0.0, k], [0.35, 0.45, 0.95]);
         }
         let grid = sc.add(g);
-        let rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT), 0.0);
-        let mut spin = Spin::new(rot, [0.0, 0.0]);
-        spin.vel = [0.0, 0.0];
-        Emblem { spin, touched: false, sky: sky_mesh(sc), mesh, floor, grid, t: 0.0 }
+        let rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT));
+        let spin = Spin::new(rot, [0.0, 0.0]);
+        Emblem { spin, sky: sky_mesh(sc), mesh, floor, grid }
     }
 
     fn update(&mut self, dt: f32, aspect: f32, sc: &mut Scene, tex: i32) {
-        self.t += dt;
-        if self.touched {
-            self.spin.update(dt);
-        } else {
-            self.spin.rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT), self.t);
-        }
-        let bob = 0.12 * (self.t * 1.3).sin();
-        let model = mul(&translation([0.0, bob, 0.0]), &mul(&self.spin.rot, &scaling([EMBLEM_SCALE; 3])));
+        self.spin.update(dt);
+        let model = mul(&self.spin.rot, &scaling([EMBLEM_SCALE; 3]));
         sc.camera(EMBLEM_EYE, EMBLEM_AT, Y, 0.72, aspect, 200.0);
         sc.look([0.02, 0.025, 0.07], 0.07, [0.4, 0.8, 0.55]);
         let style = if live(tex) {
             sc.item(self.sky, &scaling([SKY_R; 3]), Style::backdrop());
-            let p = sc.probe([0.0, bob, 0.0]);
+            let p = sc.probe([0.0, 0.0, 0.0]);
             Style::lit([0.97, 0.97, 1.0, 1.0], 1.0, 90.0).chrome(p)
         } else if tex < 0 {
             // Plain: the shader's own finish, a pure mirror of the environment.
@@ -771,11 +761,7 @@ impl Demo {
 
     pub fn down(&mut self, p: [f32; 2], sc: &Scene) {
         match self {
-            Demo::Emblem(d) => {
-                d.touched = true;
-                d.spin.drag = true;
-            }
-            Demo::Teapot(Teapot { spin, .. }) => spin.drag = true,
+            Demo::Emblem(Emblem { spin, .. }) | Demo::Teapot(Teapot { spin, .. }) => spin.drag = true,
             Demo::Reflect(d) => d.orbit.drag = true,
             Demo::Flight(d) => d.steer = Some(p),
             Demo::Ripple(d) => {
@@ -840,11 +826,7 @@ impl Demo {
 
     pub fn key(&mut self, k: u32) {
         match self {
-            Demo::Emblem(d) => {
-                d.touched = true;
-                d.spin.key(k);
-            }
-            Demo::Teapot(Teapot { spin, .. }) => spin.key(k),
+            Demo::Emblem(Emblem { spin, .. }) | Demo::Teapot(Teapot { spin, .. }) => spin.key(k),
             Demo::Reflect(d) => match k {
                 0 => d.orbit.vel -= 0.8,
                 1 => d.orbit.vel += 0.8,

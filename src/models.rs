@@ -66,40 +66,27 @@ pub fn emblem(color: V3) -> MeshBuf {
     m
 }
 
-/// The supplied shader's camera rotation `cam()` at time `t`, as a matrix:
-/// two turns about y, the inner one taken in x/y-swapped coordinates (so a
-/// turn about x), with a small wobble during the first half of each
-/// 10-second cycle.
-pub fn emblem_cam(t: f32) -> M4 {
-    let ry = |a: f32, v: V3| [a.cos() * v[0] + a.sin() * v[2], v[1], a.cos() * v[2] - a.sin() * v[0]];
-    let sw = |v: V3| [v[1], v[0], v[2]];
-    let c = t.rem_euclid(10.0);
-    let w = smoothstep(1.0, 2.5, c) - smoothstep(5.0, 5.5, c);
-    let a1 = -PI * 0.25 + (t * 5.0).sin() * 0.1 * w;
-    let a2 = PI * 0.19 + (t * 4.0).cos() * 0.1 * w;
-    let cam = |v: V3| ry(a1, sw(ry(a2, sw(v))));
-    let mut m = scaling([1.0; 3]);
-    for (col, e) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].into_iter().enumerate() {
-        let v = cam(e);
-        m[col * 4..col * 4 + 3].copy_from_slice(&v);
-    }
-    m
-}
-
-/// Object rotation that shows the emblem as the shader's camera does at
-/// time `t`, from a camera looking along `view_back` (object towards eye):
-/// R = ours * cam^T, so both views see the same view-space picture.
-pub fn emblem_view(view_back: V3, t: f32) -> M4 {
+/// Object rotation that shows the emblem end-on, from a camera looking
+/// along `view_back` (object towards eye). The ribbon's step map is a
+/// rotoreflection whose axis is the cube's (-1, 1, 1) diagonal, so looking
+/// straight down it the six units sit in a hexagon with the three edge
+/// directions 120 degrees apart. The object's y edges are turned to the
+/// camera's up, so they stand vertical and the x and z edges run 30 degrees
+/// either side of level.
+pub fn emblem_view(view_back: V3) -> M4 {
     let back = v_norm(view_back);
     let right = v_norm(v_cross([0.0, 1.0, 0.0], back));
     let up = v_cross(back, right);
     let ours = [right, up, back];
-    let cam = emblem_cam(t);
+    let o_back = v_norm([-1.0, 1.0, 1.0]);
+    let o_up = v_norm([1.0, 2.0, -1.0]); // y, less its part along o_back
+    let o_right = v_cross(o_up, o_back);
+    let obj = [o_right, o_up, o_back];
+    // R = ours * obj^T, taking each object axis to the matching view axis.
     let mut r = [0.0f32; 16];
     for c in 0..3 {
         for row in 0..3 {
-            // (cam^T)[k][c] = cam[c][k], stored column-major as cam[c * 4 + k]
-            r[c * 4 + row] = (0..3).map(|k| ours[k][row] * cam[c * 4 + k]).sum();
+            r[c * 4 + row] = (0..3).map(|k| ours[k][row] * obj[k][c]).sum();
         }
     }
     r[15] = 1.0;
