@@ -15,12 +15,16 @@ Click the empty background to fly back one level, like the original.
 ## Demos
 
 The *Demos* button opens six demos that live behind their buttons: the
-button flips forward, fills the screen, and the demo fades in. They are
-original work in the spirit of 1990s workstation demos, not copies of SGI's.
+button flips forward, fills the screen, and the demo fades in. Apart from
+the emblem's geometry, they are original work in the spirit of 1990s
+workstation demos, not copies of SGI's.
 
-- **Emblem** – a rotatable emblem of three interlocking tube rings (an
-  original design, not SGI's trademarked cube logo) over a mirror floor.
-  Drag to spin; it keeps your spin.
+- **Emblem** – a rotatable tube-cube emblem over a mirror floor. Its
+  geometry and material are ported from a supplied POV-Ray model: six
+  copies of a three-segment tube unit (cylinders with sphere joints and end
+  caps, radius 0.13, 70% gap), purple metallic with a 0.35 studio
+  reflection. It opens on the view down the cube diagonal, then spins; drag
+  to spin it yourself.
 - **Teapot** – a procedurally modelled teapot (lathed body and lid, swept
   spout and handle; not Newell's original patch data). Drag to turn.
 - **Reflections** – chrome sphere, torus and teapot over a mirror floor.
@@ -98,4 +102,5 @@ see [LICENSE](LICENSE).
 
 buttonfly was a demo on Silicon Graphics IRIX workstations; this project is
 an unofficial tribute and is not affiliated with or endorsed by SGI or its
-successors. The emblem, models, textures and demos are original.
+successors. The emblem is modelled on SGI's cube logo, which is a trademark
+of its owner. The other models, the textures and the demos are original.

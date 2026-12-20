@@ -4,41 +4,85 @@ use crate::math::*;
 use crate::scene::*;
 use std::f32::consts::PI;
 
-/// Points around a rounded rectangle of half-size a x b with corner radius
-/// rc, in the plane spanned by unit vectors u and v.
-fn rounded_rect(a: f32, b: f32, rc: f32, u: V3, v: V3) -> Vec<V3> {
-    let mut pts2 = Vec::new();
-    let corners = [(a - rc, b - rc, 0.0), (-(a - rc), b - rc, 0.5 * PI), (-(a - rc), -(b - rc), PI), (a - rc, -(b - rc), 1.5 * PI)];
-    for (k, &(cx, cy, start)) in corners.iter().enumerate() {
-        for s in 0..=12 {
-            let th = start + s as f32 / 12.0 * 0.5 * PI;
-            pts2.push([cx + rc * th.cos(), cy + rc * th.sin()]);
-        }
-        // straight run to the next corner's first point
-        let last = *pts2.last().unwrap();
-        let (nx, ny, ns) = corners[(k + 1) % 4];
-        let next = [nx + rc * ns.cos(), ny + rc * ns.sin()];
-        let len = ((next[0] - last[0]).powi(2) + (next[1] - last[1]).powi(2)).sqrt();
-        let steps = (len / 0.08).ceil() as usize;
-        for s in 1..steps {
-            let t = s as f32 / steps as f32;
-            pts2.push([last[0] + (next[0] - last[0]) * t, last[1] + (next[1] - last[1]) * t]);
-        }
-    }
-    pts2.iter().map(|p| v_add(v_scale(u, p[0]), v_scale(v, p[1]))).collect()
+/// POV-Ray `rotate <x, y, z>`: about X, then Y, then Z, by degrees.
+fn pov_rotate(p: V3, deg: V3) -> V3 {
+    let [mut x, mut y, mut z] = p;
+    let (s, c) = deg[0].to_radians().sin_cos();
+    (y, z) = (y * c - z * s, y * s + z * c);
+    let (s, c) = deg[1].to_radians().sin_cos();
+    (x, z) = (x * c + z * s, -x * s + z * c);
+    let (s, c) = deg[2].to_radians().sin_cos();
+    (x, y) = (x * c - y * s, x * s + y * c);
+    [x, y, z]
 }
 
-/// An original emblem: three mutually perpendicular rounded golden
-/// rectangles of tube, interlocked like Borromean rings.
-pub fn emblem(colors: [V3; 3]) -> MeshBuf {
+pub const EMBLEM_TUBE: f32 = 0.13;
+const EMBLEM_GAP: f32 = 0.70;
+
+/// The emblem's tube centre-lines, ported from the supplied POV-Ray model:
+/// six copies of a three-segment unit (a full edge along X, a full edge
+/// along Y, then 70% of an edge back along X, which leaves the gap). Each
+/// copy is translated to the cube centre, mirrored in z by (-1)^i and
+/// rotated by the file's rotations. POV-Ray is left-handed, so z is flipped
+/// at the end to keep the same handedness in WebGL.
+pub fn emblem_paths() -> Vec<[V3; 4]> {
+    let unit: [V3; 4] = [[0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [-1.0, -1.0, 0.0], [-1.0 + EMBLEM_GAP, -1.0, 0.0]];
+    (0..6)
+        .map(|i| {
+            unit.map(|p| {
+                let mut p = v_add(p, [0.5, 0.5, 0.5]);
+                p[2] *= if i % 2 == 0 { 1.0 } else { -1.0 };
+                match i % 3 {
+                    1 => p = pov_rotate(p, [-90.0, 0.0, -90.0]),
+                    2 => p = pov_rotate(p, [90.0, 90.0, 0.0]),
+                    _ => {}
+                }
+                [p[0], p[1], -p[2]]
+            })
+        })
+        .collect()
+}
+
+/// The emblem mesh: a cylinder per segment and a sphere at every vertex and
+/// open tip (the POV model's rounded joints and end caps), centred on the
+/// origin in a unit cube.
+pub fn emblem(color: V3) -> MeshBuf {
     let mut m = MeshBuf::default();
-    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
-    let planes = [(x, y), (y, z), (z, x)];
-    for (k, (u, v)) in planes.into_iter().enumerate() {
-        let path = rounded_rect(1.0, 0.618, 0.3, u, v);
-        sweep(&mut m, &path, &|_| 0.105, 1.0, 1.0, 20, true, colors[k]);
+    let r = EMBLEM_TUBE;
+    for path in emblem_paths() {
+        for k in 0..3 {
+            sweep(&mut m, &[path[k], path[k + 1]], &|_| r, 1.0, 1.0, 24, false, color);
+        }
+        for p in path {
+            let start = m.count();
+            sphere(&mut m, 14, 24, color);
+            m.transform(start, &mul(&translation(p), &scaling([r; 3])));
+        }
     }
     m
+}
+
+/// Rotation that shows the emblem the way the POV-Ray camera does (looking
+/// down the cube diagonal, y up) from a camera looking along `view_back`
+/// (the unit vector from the object towards the eye).
+pub fn emblem_view(view_back: V3) -> M4 {
+    let basis = |back: V3| {
+        let right = v_norm(v_cross([0.0, 1.0, 0.0], back));
+        let up = v_cross(back, right);
+        [right, up, back]
+    };
+    // POV camera at <4.2, 4.2, 4.2>, which is (1, 1, -1) after the z flip.
+    let pov = basis(v_norm([1.0, 1.0, -1.0]));
+    let mine = basis(v_norm(view_back));
+    // R = mine * pov^T : sends each POV camera axis to the matching axis here.
+    let mut r = [0.0f32; 16];
+    for c in 0..3 {
+        for row in 0..3 {
+            r[c * 4 + row] = (0..3).map(|k| mine[k][row] * pov[k][c]).sum();
+        }
+    }
+    r[15] = 1.0;
+    r
 }
 
 /// A teapot built from a lathed body and lid, plus a swept spout and handle.

@@ -128,11 +128,18 @@ pub struct Emblem {
     t: f32,
 }
 
-const EMBLEM_FLOOR: f32 = -1.55;
+const EMBLEM_FLOOR: f32 = -1.8;
+const EMBLEM_SCALE: f32 = 1.5;
+const EMBLEM_EYE: V3 = [0.0, 1.0, 5.6];
+const EMBLEM_AT: V3 = [0.0, -0.25, 0.0];
+/// The POV model's material: pigment rgb <0.35, 0.25, 0.75>, metallic,
+/// specular 0.85, roughness 0.05, reflection 0.35 metallic.
+const EMBLEM_COLOR: V3 = [0.35, 0.25, 0.75];
+const STUDIO: i32 = 7;
 
 impl Emblem {
     fn new(sc: &mut Scene) -> Emblem {
-        let mesh = sc.add(models::emblem([[0.85, 0.16, 0.20], [0.96, 0.74, 0.20], [0.20, 0.45, 0.92]]));
+        let mesh = sc.add(models::emblem(EMBLEM_COLOR));
         let mut f = MeshBuf::default();
         quad_xz(&mut f, 30.0, [0.06, 0.07, 0.16]);
         let floor = sc.add(f);
@@ -143,21 +150,27 @@ impl Emblem {
             line(&mut g, [-15.0, 0.0, k], [15.0, 0.0, k], [0.35, 0.45, 0.95]);
         }
         let grid = sc.add(g);
-        let rot = mul(&axis_angle(X, 0.45), &axis_angle(Y, 0.7));
-        Emblem { spin: Spin::new(rot, [0.12, 0.55]), sky: sky_mesh(sc), mesh, floor, grid, t: 0.0 }
+        // Start on the classic view down the cube diagonal, then ease into a spin.
+        let rot = models::emblem_view(v_sub(EMBLEM_EYE, EMBLEM_AT));
+        let mut spin = Spin::new(rot, [0.0, 0.4]);
+        spin.vel = [0.0, 0.0];
+        Emblem { spin, sky: sky_mesh(sc), mesh, floor, grid, t: 0.0 }
     }
 
     fn update(&mut self, dt: f32, aspect: f32, sc: &mut Scene, tex: i32) {
         self.t += dt;
         self.spin.update(dt);
         let bob = 0.12 * (self.t * 1.3).sin();
-        let model = mul(&translation([0.0, bob, 0.0]), &self.spin.rot);
-        sc.camera([0.0, 1.0, 5.6], [0.0, -0.25, 0.0], Y, 0.72, aspect, 200.0);
+        let model = mul(&translation([0.0, bob, 0.0]), &mul(&self.spin.rot, &scaling([EMBLEM_SCALE; 3])));
+        sc.camera(EMBLEM_EYE, EMBLEM_AT, Y, 0.72, aspect, 200.0);
         sc.look([0.02, 0.025, 0.07], 0.07, [0.4, 0.8, 0.55]);
         let style = if live(tex) {
             sc.item(self.sky, &scaling([SKY_R; 3]), Style::backdrop());
             let p = sc.probe([0.0, bob, 0.0]);
             Style::lit([0.97, 0.97, 1.0, 1.0], 1.0, 90.0).chrome(p)
+        } else if tex < 0 {
+            // Plain: the model's own metallic finish, reflecting the studio.
+            Style::lit([1.0; 4], 0.85, 20.0).textured(STUDIO, 0.35)
         } else {
             Style::lit([1.0; 4], 1.0, 64.0).textured(tex, 0.8)
         };
